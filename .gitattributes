@@ -2,3 +2,4 @@
 *.png binary
 *.so binary
 *.zip binary
+*.xz binary

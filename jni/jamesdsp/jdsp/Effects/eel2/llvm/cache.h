@@ -61,15 +61,9 @@ public:
                    llvm::StringRef source, int flags,
                    const std::vector<std::string> &slots) {
         auto dir = directory();
-        if (dir.empty() || (mkdir(dir.c_str(), 0700) && errno != EEXIST)) {
-            JIT_TRACE("cache mkdir: %s", strerror(errno));
-            return;
-        }
+        if (dir.empty() || (mkdir(dir.c_str(), 0700) && errno != EEXIST)) return;
         struct stat st;
-        if (lstat(dir.c_str(), &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) {
-            JIT_TRACE("cache directory unavailable or not private");
-            return;
-        }
+        if (lstat(dir.c_str(), &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0077)) return;
 
         llvm::SHA256 hash;
         auto field = [&](llvm::StringRef value) { hash.update(value); hash.update(llvm::StringRef("\0", 1)); };
@@ -114,7 +108,7 @@ public:
         auto elf = object->getBuffer();
         auto tmp = path + ".XXXXXX";
         int fd = mkstemp(tmp.data());
-        if (fd < 0) { JIT_TRACE("cache create: %s", strerror(errno)); return; }
+        if (fd < 0) return;
         llvm::raw_fd_ostream out(fd, true);
         out << elf << digest(path, elf);
         out.close();
@@ -123,7 +117,6 @@ public:
             unlink(tmp.c_str());
             return;
         }
-        JIT_TRACE("cache stored bytes=%zu", elf.size());
         trim(directory());
     }
 };

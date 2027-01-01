@@ -1,8 +1,8 @@
 id=ainur_jamesdsp
 name=JamesDSP Manager
-version=v6.5-llvm23-arm64-e3d5228
-versionCode=108
+version=v1.0.0-rc1
+versionCode=109
 banner=JDSP_banner.png
 author=james34602, zackptg5, ahrion, AIDL lib by anonymix007, script upgrades and fixes by ShadoV90
-description=JamesDSP AIDL arm64 / platform LLVM 23.1.8 / EEL JIT
+description=JamesDSP LLVM 23.1.8 with EEL JIT for arm64 AIDL V2 and legacy HIDL audio effects
 support=https://forum.xda-developers.com/android/apps-games/app-reformed-dsp-manager-t3607970

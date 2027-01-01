@@ -1,11 +1,3 @@
-#ifdef DEBUG
-#define TAG "EffectDSPMain"
-#include <android/log.h>
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,TAG,__VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR,TAG,__VA_ARGS__)
-#define LOGW(...) __android_log_print(ANDROID_LOG_WARN,TAG,__VA_ARGS__)
-#endif
-
 #ifdef AOSP_SOONG_BUILD
 #include <hardware/audio_effect.h>
 #else
@@ -60,18 +52,13 @@ static const struct effect_interface_s generic_interface =
 int32_t EffectCreate(const effect_uuid_t *uuid, int32_t sessionId, int32_t ioId, effect_handle_t *pEffect)
 {
 	(void)uuid;
+	(void)sessionId;
 	(void)ioId;
 	struct effect_module_s *e = (struct effect_module_s *) calloc(1, sizeof(struct effect_module_s));
 	e->itfe = &generic_interface;
-#ifdef DEBUG
-	LOGI("JamesDSP: Creating effect with %d sessionId", sessionId);
-#endif
 	EffectDSPMainConstructor(&e->effect);
 	e->descriptor = &jamesdsp_descriptor;
 	*pEffect = (effect_handle_t)e;
-#ifdef DEBUG
-	LOGI("JamesDSP: Effect created");
-#endif
 	return 0;
 }
 int32_t EffectRelease(effect_handle_t ei)
@@ -83,14 +70,8 @@ int32_t EffectRelease(effect_handle_t ei)
 }
 int32_t EffectGetDescriptor(const effect_uuid_t *uuid, effect_descriptor_t *pDescriptor)
 {
-#ifdef DEBUG
-	LOGI("JamesDSP: Copying descriptor info");
-#endif
 	if (pDescriptor == NULL || uuid == NULL)
 	{
-#ifdef DEBUG
-		LOGI("JamesDSP: EffectGetDescriptor() called with NULL pointer");
-#endif
 		return -EINVAL;
 	}
 	*pDescriptor = jamesdsp_descriptor;

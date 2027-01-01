@@ -11,7 +11,6 @@
 #include "Effects/eel2/dr_flac.h"
 #include "Effects/eel2/ns-eel.h"
 #include "jdsp_header.h"
-#define TAG "EffectDSPMain"
 // Range: 0x800000, 0x7fffff
 int32_t i32_from_p24_big_endian(const uint8_t *packed24)
 {
@@ -147,9 +146,6 @@ void JamesDSP_Start_benchmark()
 		_c0[s] = tau_1 - convbench_c1[s];
 	}
 	JamesDSP_Load_benchmark(_c0, _c1);
-#ifdef DEBUG
-	__android_log_print(ANDROID_LOG_INFO, TAG, "Benchmark done");
-#endif
 }
 void *convBench(void *arg)
 {
@@ -158,9 +154,6 @@ void *convBench(void *arg)
 	Sleep(sleepMs);
 #else
 	usleep(sleepMs * 1000ULL);
-#endif
-#ifdef DEBUG
-	__android_log_print(ANDROID_LOG_INFO, TAG, "Benchmark start");
 #endif
 	JamesDSP_Start_benchmark();
 	pthread_exit(NULL);
@@ -176,7 +169,6 @@ int selectConvPartitions(JamesDSPLib *jdsp, unsigned int impulseLengthActual, un
 	int s = (int)log2(latency) - 6;
 	if (s < 0)
 	{
-		printf("Latency must not smaller than 64\n");
 		return 1;
 	}
 	double cpu_load;
@@ -264,9 +256,6 @@ void JamesDSPReallocateBlock(JamesDSPLib *jdsp, size_t n)
 }
 void JamesDSPRefreshConvolutions(JamesDSPLib *jdsp, char refreshAll)
 {
-#ifdef DEBUG
-	__android_log_print(ANDROID_LOG_INFO, TAG, "Buffer size changed, update convolution object to maximize performance");
-#endif
 	if (jdsp->impulseResponseStorage.impulseResponse)
 		Convolver1DLoadImpulseResponse(jdsp, jdsp->impulseResponseStorage.impulseResponse, jdsp->impulseResponseStorage.impChannels, jdsp->impulseResponseStorage.impulseLengthActual, 0);
 	jdsp->crossfeedForceRefresh = 1;
@@ -409,9 +398,6 @@ void JamesDSPProcessCheckBenchmarkReady(JamesDSPLib *jdsp, size_t n)
 	}
 	if (benchmarkCompletionFlag == 1)
 	{
-#ifdef DEBUG
-		__android_log_print(ANDROID_LOG_INFO, TAG, "Benchmark flag == 1, refreshing convolutions");
-#endif
 		JamesDSPRefreshConvolutions(jdsp, 0);
 		jdsp->processInternal = JamesDSPProcess;
 	}
@@ -1122,12 +1108,6 @@ void JamesDSPInit(JamesDSPLib *jdsp, int n, float sample_rate)
 	}
 	JamesDSPRefreshBlob(jdsp, (double)jdsp->fs);
 	jdsp->rndstate[1] = (uint64_t)(randXorshift(jdsp->rndstate) * 2.0);
-#ifdef DEBUG
-	__android_log_print(ANDROID_LOG_INFO, TAG, "Printing benchmark data start");
-	for (int s = 0; s < MAX_BENCHMARK; s++)
-		__android_log_print(ANDROID_LOG_INFO, TAG, "%1.7lf,%1.7lf", convbench_c0[s], convbench_c1[s]);
-	__android_log_print(ANDROID_LOG_INFO, TAG, "Printing benchmark data end");
-#endif
 }
 void JamesDSPSetPostGain(JamesDSPLib *jdsp, double pGaindB)
 {

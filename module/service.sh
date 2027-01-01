@@ -1,126 +1,42 @@
 #!/system/bin/sh
-MODPATH=${0%/*}
-MODDIR=$MODPATH
-exec 2>"$MODPATH/logs/service_debug.txt"
-set -x
-if [ -d "$MODPATH/system/vendor" ] && [ ! -L "$MODPATH/system/vendor" ]; then
-MOD_VENDOR="$MODPATH/system/vendor"
-MOD_ODM="$MODPATH/system/odm"
-else
-MOD_VENDOR="$MODPATH/vendor"
-MOD_ODM="$MODPATH/odm"
-fi
+MODDIR=${0%/*}
+root=${JDSP_ROOT:-}
+vendor=$MODDIR/vendor
+[ -d "$vendor" ] || vendor=$MODDIR/system/vendor
+lib=$vendor/lib64
+mounted=false
 
-# effect lib we're looking for existence in system and module
-EFFECT_LIBS="libjamesdsp.so"
-
-# function which is used by mount functions
-# check and eventual mount logic
-# this function will recognize lib and lib64 folders
-# to be sure, selinux context will be based on reference taken from soundfx folder
-# which in /vendor/lib(64)/soundfx it's in 99.9% u:object_r:vendor_file:s0
-mount_effect_lib(){
-	local SYS_TARGET="$1"
-	local MOD_SOURCE_DIR="$2"
-	local WORK_DIR="$MODPATH/system/effect_mount$SYS_TARGET"
-	
-	[ ! -d "$SYS_TARGET" ] && return
-	
-	local need_mount=false
-	
-	for lib in $EFFECT_LIBS; do
-		if [ -f "$MOD_SOURCE_DIR/$lib" ]; then
-			if ! cmp -s "$MOD_SOURCE_DIR/$lib" "$SYS_TARGET/$lib"; then
-				need_mount=true
-				break
-			fi
-		fi
-	done
-	
-	if [ "$need_mount" = false ]; then
-		return
-	fi
-	
-	[ -d "$WORK_DIR" ] && rm -rf "$WORK_DIR"
-	mkdir -p "$WORK_DIR"
-	
-	cp -af "$SYS_TARGET"/* "$WORK_DIR/"
-	
-	local lib_found=false
-	for lib in $EFFECT_LIBS; do
-		if [ -f "$MOD_SOURCE_DIR/$lib" ]; then
-			cp -f "$MOD_SOURCE_DIR/$lib" "$WORK_DIR/$lib"
-			lib_found=true
-		fi
-	done
-	
-	if [ "$lib_found" = false ]; then
-		rm -rf "$WORK_DIR"
-		return
-	fi
-	
-	chcon -R --reference="$SYS_TARGET" "$WORK_DIR"
-	mount -o bind "$WORK_DIR" "$SYS_TARGET" && MOUNTED=true
+# Some devices expose a separate soundfx directory inside an audio APEX.
+mount_effect() {
+    local target=$1 work=$MODDIR/effect_mount$1
+    [ -d "$target" ] || return 0
+    cmp -s "$lib/soundfx/libjamesdsp.so" "$target/libjamesdsp.so" && return 0
+    mkdir -p "$work" || return 1
+    cp -af "$target/." "$work/" || return 1
+    rm -f "$work/libjamesdsp.so"
+    cp "$lib/soundfx/libjamesdsp.so" "$work/" &&
+        chcon -R --reference="$target" "$work" &&
+        mount -o bind "$work" "$target" && mounted=true
 }
 
-# function for mounting lib in vendor
-mount_vendor(){
-	for libs in lib lib64; do
-		local SYS_TARGET="/vendor/$libs/soundfx"
-		local MOD_SOURCE_DIR="$MOD_VENDOR/$libs/soundfx"
-		mount_effect_lib "$SYS_TARGET" "$MOD_SOURCE_DIR"
-	done
-}
-
-# function for mounting lib in apex if needed
-mount_apex(){
-	local APEX_SFX_LIST=$(find /apex -type d -path "*/lib64/soundfx" 2>/dev/null)
-	if [ -n "$APEX_SFX_LIST" ]; then
-		for SFX in ${APEX_SFX_LIST}; do
-			local MOD_SOURCE_DIR="$MOD_VENDOR/lib64/soundfx"
-			mount_effect_lib "$SFX" "$MOD_SOURCE_DIR"
-		done
-	fi
-}
-
-MOUNTED=false
-mount_vendor
-mount_apex
-
-# mounting audio_effects IF it's not already mounted and it's seeking for mounted lib before doing any action
-AUD=$(find $MODPATH/system $MOD_VENDOR $MOD_ODM -type f -name "*audio_effects*.conf" -o -name "*audio_effects*.xml")
-if [ -f /vendor/lib/soundfx/libjamesdsp.so ] || [ -f /vendor/lib64/soundfx/libjamesdsp.so ];then
-	if [ ! -z "$AUD" ]; then
-		for i in $AUD; do
-		j="$(echo $i | sed "s|$MODPATH||")"
-		j="$(echo $j | sed "s|/system||")"
-		case "$j" in
-			/etc/*) j="/system$j" ;;
-			/lib/*) j="/system$j" ;;
-			/lib64/*) j="/system$j" ;;
-		esac
-		if [ -f "$j" ] && ! cmp -s "$i" "$j"; then
-		echo " -- Files $i and $j are different. Mounting modded file. -- "
-			mount -o bind "$i" "$j" && MOUNTED=true
-		fi
-		done
-	fi
+# A mount provider must supply the runtime before the effect is loaded.
+if ! cmp -s "$lib/libLLVM-23.so" "$root/vendor/lib64/libLLVM-23.so"; then
+    echo "LLVM runtime not mounted. Check the KernelSU mount provider." > "$MODDIR/logs/mount.log"
+    exit 1
 fi
+mount_effect "$root/vendor/lib64/soundfx"
+for dir in "$root"/apex/*/lib64/soundfx; do mount_effect "$dir"; done
 
-if [ "$MOUNTED" = true ]; then
-	killall -q audioserver
-fi
-
-# attempt of disabling ignore effects prop
-(
-counter=0
-while [ "$(getprop ro.audio.ignore_effects)" = "true" ] && [ $counter -le 20 ]; do
-	resetprop ro.audio.ignore_effects false
-	sleep 1
-	counter=$(($counter+1))
+for part in vendor odm system; do
+    dir=$MODDIR/$part
+    [ -d "$dir/etc" ] || dir=$MODDIR/system/$part
+    [ -d "$dir/etc" ] || continue
+    for file in $(find "$dir/etc" -type f \( -name "*audio_effects*.xml" -o -name "*audio_effects*.conf" \)); do
+        target=$root/$part/${file#"$dir/"}
+        if [ -f "$target" ] && ! cmp -s "$file" "$target"; then
+            mount -o bind "$file" "$target" && mounted=true
+        fi
+    done
 done
-) >/dev/null 2>&1 &
-set +x
-
-# launching jdsp_app.sh
-[ -f "$MODPATH/jdsp_app.sh" ] && . "$MODPATH/jdsp_app.sh" 2>/dev/null &
+if [ "$mounted" = true ]; then killall -q audioserver; fi
+if [ "$(getprop ro.audio.ignore_effects)" = true ]; then resetprop ro.audio.ignore_effects false; fi

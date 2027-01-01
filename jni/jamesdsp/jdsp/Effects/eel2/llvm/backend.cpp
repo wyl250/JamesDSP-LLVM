@@ -35,7 +35,6 @@
 #include <unordered_set>
 #include <vector>
 #include "eel-builtins.h"
-#include "../jit_debug.h"
 #include "cache.h"
 
 using NSEEL_LLVMEntryPoint = void (*)(float **slots);
@@ -949,7 +948,6 @@ extern "C" int32_t NSEEL_LLVM_CreateJIT(NSEEL_LLVMBuilder *builder, char *error,
     auto cpu = llvm::sys::getHostCPUName();
     static const auto features = hostFeatures();
     EelObjectCache cache(module, cpu, features, builder->cacheSource, builder->cacheCompileFlags, builder->slotNames);
-    JIT_TRACE("Ofast cpu=%s features=%zu cache=%s slots=%zu", cpu.str().c_str(), features.size(), cache.hit() ? "hit" : "miss", builder->slots.size());
     if (!cache.hit() && builder->builtins) {
         if (llvm::Linker::linkModules(module, std::move(builder->builtins), llvm::Linker::Flags::LinkOnlyNeeded)) {
             setError(error, error_size, "cannot link EEL builtins");
@@ -971,14 +969,12 @@ extern "C" int32_t NSEEL_LLVM_CreateJIT(NSEEL_LLVMBuilder *builder, char *error,
     if (!builder->engine) { setError(error, error_size, detail); return 0; }
     bindImports(*builder->engine);
     builder->engine->setObjectCache(&cache);
-    JIT_TRACE("MCJIT finalizing");
     builder->engine->finalizeObject();
     builder->engine->setObjectCache(nullptr);
     if (builder->engine->hasError()) { setError(error, error_size, builder->engine->getErrorMessage()); return 0; }
     builder->function = reinterpret_cast<NSEEL_LLVMEntryPoint>(builder->engine->getFunctionAddress(builder->entryName));
     if (!builder->function) { setError(error, error_size, "missing EEL entry"); return 0; }
     cache.commit();
-    JIT_TRACE("MCJIT entry ready");
     return 1;
 }
 
@@ -991,4 +987,3 @@ extern "C" void NSEEL_LLVM_Destroy(NSEEL_LLVMBuilder *builder) {
     delete builder->ir;
     delete builder;
 }
-

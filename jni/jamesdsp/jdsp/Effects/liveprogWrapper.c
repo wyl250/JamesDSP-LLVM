@@ -1,5 +1,7 @@
 #include "../jdsp_header.h"
-#include "eel2/jit_debug.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,7 +22,6 @@ void LiveProgConstructor(JamesDSPLib *jdsp)
 	jdsp->eel = (LiveProg){0};
 	jdsp->liveprogEnabled = 0;
 	jdsp->liveprogReady = pthread_mutex_init(&jdsp->liveprogLoadMutex, NULL) == 0;
-	JIT_TRACE("debug2 instance=%p constructed ready=%d", (void *)jdsp, jdsp->liveprogReady);
 }
 
 void LiveProgDestructor(JamesDSPLib *jdsp)
@@ -55,9 +56,16 @@ void LiveProgDisable(JamesDSPLib *jdsp)
 	jdsp_unlock(jdsp);
 }
 
+#ifdef __ANDROID__
+static void logCompileError(NSEEL_VMCTX vm, const char *section)
+{
+	const char *error = NSEEL_code_getcodeerror(vm);
+	__android_log_print(ANDROID_LOG_ERROR, "LiveProg", "%s compile failed: %.180s", section, error ? error : "unknown");
+}
+#endif
+
 static int LiveProgBuildCandidate(LiveProg *pg, float fs, const char *init, const char *sample)
 {
-	JIT_TRACE("candidate rate=%.0f init=%zu sample=%zu", (double)fs, strlen(init), strlen(sample));
 	pg->vm = NSEEL_VM_alloc();
 	if (!pg->vm)
 		return -1;
@@ -69,16 +77,18 @@ static int LiveProgBuildCandidate(LiveProg *pg, float fs, const char *init, cons
 	*pg->vmFs = fs;
 	pg->codehandleInit = NSEEL_code_compile_ex(pg->vm, init, 0, NSEEL_CODE_COMPILE_FLAG_COMMONFUNCS);
 	if (!pg->codehandleInit) {
-		JIT_TRACE("@init compile failed: %.180s", NSEEL_code_getcodeerror(pg->vm) ?: "unknown");
+#ifdef __ANDROID__
+		logCompileError(pg->vm, "@init");
+#endif
 		return -1;
 	}
-	JIT_TRACE("@init executing");
 	// @init may compile additional functions needed by @sample.
 	NSEEL_code_execute(pg->codehandleInit);
-	JIT_TRACE("@init done, compiling @sample");
 	pg->codehandleProcess = NSEEL_code_compile(pg->vm, sample, 0);
 	if (!pg->codehandleProcess) {
-		JIT_TRACE("@sample compile failed: %.180s", NSEEL_code_getcodeerror(pg->vm) ?: "unknown");
+#ifdef __ANDROID__
+		logCompileError(pg->vm, "@sample");
+#endif
 		return -3;
 	}
 	pg->compileSucessfully = 1;
@@ -97,7 +107,6 @@ int LiveProgLoadCode(JamesDSPLib *jdsp, char *codeTextInit, char *codeTextProces
 		jdsp_lock(jdsp);
 		LiveProg retired = jdsp->eel;
 		jdsp->eel = candidate;
-		JIT_TRACE("instance=%p published enabled=%d", (void *)jdsp, jdsp->liveprogEnabled);
 		jdsp_unlock(jdsp);
 		LiveProgRelease(&retired);
 	}
@@ -159,23 +168,13 @@ void LiveProgProcess(JamesDSPLib *jdsp, size_t n)
 	LiveProg *eel = &jdsp->eel;
 	if (eel->compileSucessfully)
 	{
-		int probe = eel->debugBlocks < 256;
-		int signal = 0, changed = 0;
 		for (size_t i = 0; i < n; i++)
 		{
 			*eel->input1 = jdsp->tmpBuffer[0][i];
 			*eel->input2 = jdsp->tmpBuffer[1][i];
 			NSEEL_code_execute(eel->codehandleProcess);
-			if (probe) {
-				signal |= jdsp->tmpBuffer[0][i] != 0 || jdsp->tmpBuffer[1][i] != 0;
-				changed |= *eel->input1 != jdsp->tmpBuffer[0][i] || *eel->input2 != jdsp->tmpBuffer[1][i];
-			}
 			jdsp->tmpBuffer[0][i] = (float)*eel->input1;
 			jdsp->tmpBuffer[1][i] = (float)*eel->input2;
-		}
-		if (probe && (++eel->debugBlocks == 1 || changed || eel->debugBlocks == 256)) {
-			JIT_TRACE("instance=%p block=%u frames=%zu input=%d changed=%d", (void *)jdsp, eel->debugBlocks, n, signal, changed);
-			if (changed) eel->debugBlocks = 256;
 		}
 	}
 }

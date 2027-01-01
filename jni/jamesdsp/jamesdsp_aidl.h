@@ -52,11 +52,9 @@ class JamesDSPAIDLContext final : public EffectContext {
     JamesDSPAIDLContext(int statusDepth, const Parameter::Common& common)
         : EffectContext(statusDepth, common),
           e(std::make_unique<EffectDSPMain>()) {
-        LOG(DEBUG) << __func__;
         EffectDSPMainConstructor(e.get());
     }
     ~JamesDSPAIDLContext() {
-        LOG(DEBUG) << __func__;
         EffectDSPMainDestructor(e.get());
     }
 
@@ -70,17 +68,11 @@ class JamesDSPAIDLContext final : public EffectContext {
         effect_config_t conf;
 
         if (!aidl2legacy_ParameterCommon_effect_config_t(common, conf)) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDL::createContext: aidl2legacy_ParameterCommon_effect_config_t failed";
             return RetCode::ERROR_ILLEGAL_PARAMETER;
         }
 
         int32_t status = handleCommand(EFFECT_CMD_SET_CONFIG, sizeof(conf), &conf, &ret_size, &ret);
-        if (status < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand SET CONFIG failed: " << status;
-            return RetCode::ERROR_ILLEGAL_PARAMETER;
-        }
-        if (ret < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand SET CONFIG failed (internal): " << ret;
+        if (status < 0 || ret < 0) {
             return RetCode::ERROR_ILLEGAL_PARAMETER;
         }
         return RetCode::SUCCESS;
@@ -105,10 +97,9 @@ class JamesDSPAIDL final : public EffectImpl {
     static const Capability kEqCap;
     static const Descriptor kDesc;
 
-    JamesDSPAIDL() { LOG(DEBUG) << __func__; }
+    JamesDSPAIDL() = default;
     ~JamesDSPAIDL() {
         cleanUp();
-        LOG(DEBUG) << __func__;
     }
 
     ndk::ScopedAStatus getDescriptor(Descriptor* _aidl_return) override;

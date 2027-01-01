@@ -10,19 +10,24 @@ LLVM_TABLEGEN=${LLVM_TABLEGEN:-$(llvm-config-23 --bindir)/llvm-tblgen}
 JOBS=${JOBS:-6}
 ABI=${1:-}
 
-if [[ -z "$AOSP_TOP" || -z "$ABI" ]]; then
-    echo "Usage: source build/envsetup.sh && lunch <product>-<release>-userdebug && bash $0 <arm64-v8a|x86_64>" >&2
+if [[ -z "$ABI" ]]; then
+    echo "Usage: bash $0 <arm64-v8a|x86_64>" >&2
     exit 2
 fi
 if [[ ! -f "$LLVM_SRC/CMakeLists.txt" ]]; then
     LLVM_BUILD_ROOT="$LLVM_BUILD_ROOT" bash "$JNI_ROOT/fetch_llvm23.sh"
 fi
 
-CLANG_ROOT="$AOSP_TOP/prebuilts/clang/host/linux-x86/clang-r536225"
-PRODUCT_OUT=${PRODUCT_OUT:-${ANDROID_PRODUCT_OUT:-"$AOSP_TOP/out/target/product/${TARGET_PRODUCT:-}"}}
-PLATFORM_LIBCXX=${PLATFORM_LIBCXX:-"$PRODUCT_OUT/vendor/lib64/libc++.so"}
-if [[ ! -x "$CLANG_ROOT/bin/clang++" || ! -f "$PLATFORM_LIBCXX" ]]; then
-    echo "AOSP Clang or platform libc++.so is missing; build the matching product first" >&2
+if [[ -n ${JDSP_SYSROOT:-} ]]; then
+    cxx_headers="$JDSP_SYSROOT/include/c++/v1"
+    PLATFORM_LIBCXX="$JDSP_SYSROOT/lib/libc++.so"
+else
+    cxx_headers="${AOSP_TOP:?Set ANDROID_BUILD_TOP or JDSP_SYSROOT}/prebuilts/clang/host/linux-x86/clang-r536225/include/c++/v1"
+    PRODUCT_OUT=${PRODUCT_OUT:-${ANDROID_PRODUCT_OUT:-"$AOSP_TOP/out/target/product/${TARGET_PRODUCT:-}"}}
+    PLATFORM_LIBCXX=${PLATFORM_LIBCXX:-"$PRODUCT_OUT/vendor/lib64/libc++.so"}
+fi
+if [[ ! -d "$cxx_headers" || ! -f "$PLATFORM_LIBCXX" ]]; then
+    echo "Missing Android platform libc++ headers or library" >&2
     exit 2
 fi
 
@@ -44,7 +49,7 @@ case "$ABI" in
 esac
 
 build_root="$LLVM_BUILD_ROOT/$ABI"
-prebuilt_dir="$JNI_ROOT/jamesdsp/prebuilt/llvm23/$ABI"
+prebuilt_dir=${LLVM_DIR:-"$JNI_ROOT/jamesdsp/prebuilt/llvm23/$ABI"}
 output="$prebuilt_dir/libLLVM-23.so"
 platform_lib_dir=$(dirname -- "$PLATFORM_LIBCXX")
 components="passes;linker;bitreader;bitwriter;mcjit;executionengine;support;nativecodegen;$target_components"
@@ -62,7 +67,7 @@ cmake_args=(
     -DCMAKE_CXX_COMPILER="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++"
     -DCMAKE_C_COMPILER_TARGET="$triple"
     -DCMAKE_CXX_COMPILER_TARGET="$triple"
-    "-DCMAKE_CXX_FLAGS=-nostdinc++ -isystem $CLANG_ROOT/include/c++/v1"
+    "-DCMAKE_CXX_FLAGS=-nostdinc++ -isystem $cxx_headers"
     "-DCMAKE_CXX_STANDARD_LIBRARIES=-L$platform_lib_dir -Wl,-rpath-link,$platform_lib_dir -lc++"
     "-DCMAKE_EXE_LINKER_FLAGS=-L$platform_lib_dir -Wl,-rpath-link,$platform_lib_dir"
     "-DCMAKE_SHARED_LINKER_FLAGS=-L$platform_lib_dir -Wl,-rpath-link,$platform_lib_dir -Wl,-z,max-page-size=16384"

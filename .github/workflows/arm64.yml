@@ -1,0 +1,104 @@
+name: Android arm64
+
+on:
+  push:
+    branches: [main, arm64-release]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JOBS: 4
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test KernelSU install and upgrade in a temporary filesystem
+        run: python3 -B tests/module/test_install.py
+      - name: Get the reference interpreter
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: anonymix007/JamesDSPManager
+          ref: df9c7e83eb09b4c7b307db5fa106693c83aee396
+          path: reference
+          persist-credentials: false
+      - name: Install LLVM 23
+        run: bash tools/ci-llvm.sh
+      - name: Compare interpreter and JIT, test object cache and LiveProg
+        run: |
+          bash jni/tests/eel/run.sh reference
+          bash jni/tests/liveprog/run.sh
+
+  module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      JDSP_SYSROOT: ${{ github.workspace }}/out/android-sdk
+      LLVM_DIR: ${{ github.workspace }}/out/llvm
+      LLVM_BUILD_ROOT: ${{ github.workspace }}/out/llvm-build
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install LLVM 23
+        run: bash tools/ci-llvm.sh
+      - name: Prepare Android NDK and platform interfaces
+        run: |
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [[ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          fi
+          echo "NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+          mkdir -p "$JDSP_SYSROOT"
+          tar -xJf tools/android/arm64.tar.xz -C "$JDSP_SYSROOT"
+          (cd "$JDSP_SYSROOT" && sha256sum --quiet -c SHA256SUMS)
+      - name: Fetch and verify the signed manager APK
+        run: python3 tools/fetch_apk.py dist/JamesDSPManager.apk
+      - name: Restore target LLVM runtime and headers
+        id: llvm
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            out/llvm/libLLVM-23.so
+            out/llvm/include
+          key: arm64-llvm23-${{ env.NDK_VERSION }}-${{ hashFiles('jni/build_llvm23_platform.sh', 'jni/fetch_llvm23.sh', 'jni/llvm23-soname.cmake', 'tools/android/arm64.tar.xz') }}
+      - name: Cross-compile the platform LLVM runtime and embedded EEL bitcode
+        if: steps.llvm.outputs.cache-hit != 'true'
+        run: bash jni/build_llvm23_platform.sh arm64-v8a
+      - name: Regenerate bitcode with the current EEL sources
+        if: steps.llvm.outputs.cache-hit == 'true'
+        run: |
+          bash jni/jamesdsp/jdsp/Effects/eel2/llvm/build-bitcode.sh "$LLVM_DIR" \
+            --target=aarch64-linux-android26 --sysroot="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot" \
+            -DAOSP_SOONG_BUILD -DJAMESDSP_REFERENCE_IMPL
+      - name: Build both audio effects, verify ELF and package
+        run: |
+          bash tools/build_effects.sh "$JDSP_SYSROOT" dist/native
+          cp "$LLVM_DIR/libLLVM-23.so" dist/native/
+          python3 tools/package.py
+          unzip -tq dist/*.zip
+          python3 -B tests/module/check_zip.py dist/*.zip
+          (cd dist && sha256sum *.zip > SHA256SUMS)
+      - name: Upload the unsigned KernelSU candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: JamesDSP-LLVM-arm64
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

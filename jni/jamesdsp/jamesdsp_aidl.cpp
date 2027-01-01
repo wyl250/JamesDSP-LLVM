@@ -18,9 +18,6 @@
 #include <algorithm>
 #include <cstddef>
 
-#define LOG_TAG "JamesDSP_AIDL"
-#include <android-base/logging.h>
-
 #include <aidl/android/hardware/audio/effect/DefaultExtension.h>
 #include <fmq/AidlMessageQueue.h>
 #include <media/AidlConversionNdk.h>
@@ -42,22 +39,18 @@ using aidl::android::media::audio::common::AudioUuid;
 extern "C" binder_exception_t createEffect(const AudioUuid* in_impl_uuid,
                                            std::shared_ptr<IEffect>* instanceSpp) {
     if (!in_impl_uuid || *in_impl_uuid != getEffectImplUuidJDSP()) {
-        LOG(ERROR) << __func__ << "uuid not supported";
         return EX_ILLEGAL_ARGUMENT;
     }
     if (instanceSpp) {
         *instanceSpp = ndk::SharedRefBase::make<JamesDSPAIDL>();
-        LOG(DEBUG) << __func__ << " instance " << instanceSpp->get() << " created";
         return EX_NONE;
     } else {
-        LOG(ERROR) << __func__ << " invalid input parameter!";
         return EX_ILLEGAL_ARGUMENT;
     }
 }
 
 extern "C" binder_exception_t queryEffect(const AudioUuid* in_impl_uuid, Descriptor* _aidl_return) {
     if (!in_impl_uuid || *in_impl_uuid != getEffectImplUuidJDSP()) {
-        LOG(ERROR) << __func__ << "uuid not supported";
         return EX_ILLEGAL_ARGUMENT;
     }
     *_aidl_return = JamesDSPAIDL::kDesc;
@@ -85,7 +78,6 @@ const Descriptor JamesDSPAIDL::kDesc = {.common = {.id = {.type = getEffectTypeU
                                                   .implementor = "James Fung"}};
 
 ndk::ScopedAStatus JamesDSPAIDL::getDescriptor(Descriptor* _aidl_return) {
-    LOG(DEBUG) << __func__ << kDesc.toString();
     *_aidl_return = kDesc;
     return ndk::ScopedAStatus::ok();
 }
@@ -97,10 +89,6 @@ ndk::ScopedAStatus JamesDSPAIDL::setParameterSpecific(const Parameter::Specific&
     std::optional<DefaultExtension> defaultExt;
     RETURN_IF(STATUS_OK != vendorEffect.extension.getParcelable(&defaultExt), EX_ILLEGAL_ARGUMENT, "getParcelableFailed");
     RETURN_IF(!defaultExt.has_value(), EX_ILLEGAL_ARGUMENT, "parcelableNull");
-
-#ifdef AIDL_DEBUG
-    LOG(DEBUG) << __func__ << ": defaultExt: " << defaultExt->toString();
-#endif
 
     int32_t ret = 0;
     uint32_t ret_size = sizeof(ret);
@@ -118,10 +106,6 @@ ndk::ScopedAStatus JamesDSPAIDL::getParameterSpecific(const Parameter::Id& id,
     RETURN_IF(STATUS_OK != extensionId.extension.getParcelable(&defaultIdExt), EX_ILLEGAL_ARGUMENT, "getIdParcelableFailed");
     RETURN_IF(!defaultIdExt.has_value(), EX_ILLEGAL_ARGUMENT, "parcelableIdNull");
 
-#ifdef AIDL_DEBUG
-    LOG(DEBUG) << __func__ << ": defaultIdExt: " << defaultIdExt->toString();
-#endif
-
     VendorExtension extension;
     DefaultExtension defaultExt;
     defaultExt.bytes.resize(sizeof(effect_param_t) + 2 * sizeof(int32_t));
@@ -130,36 +114,18 @@ ndk::ScopedAStatus JamesDSPAIDL::getParameterSpecific(const Parameter::Id& id,
     assert(data_size <= defaultExt.bytes.size());
     defaultExt.bytes.resize(data_size);
 
-#ifdef AIDL_DEBUG
-    LOG(DEBUG) << __func__ << ": defaultExt: " << defaultExt.toString();
-#endif
-
     RETURN_IF(STATUS_OK != extension.extension.setParcelable(defaultExt), EX_ILLEGAL_ARGUMENT, "setParcelableFailed");
     specific->set<Parameter::Specific::vendorEffect>(extension);
     return ndk::ScopedAStatus::ok();
 }
 
-static inline std::string buffer_config_to_string(const buffer_config_t &conf)  {
-    std::ostringstream stream_out;
-    stream_out << "rate: " << conf.samplingRate << ", channels: " << conf.channels << ", format: " << (int) conf.format;
-    return stream_out.str();
-}
-
 std::shared_ptr<EffectContext> JamesDSPAIDL::createContext(const Parameter::Common& common) {
-    if (mContext) {
-        LOG(DEBUG) << __func__ << " context already exists";
-    } else {
+    if (!mContext) {
         mContext = std::make_shared<JamesDSPAIDLContext>(1 /* statusFmqDepth */, common);
         int32_t ret = 0;
         uint32_t ret_size = sizeof(ret);
         int32_t status = mContext->handleCommand(EFFECT_CMD_INIT, 0, NULL, &ret_size, &ret);
-        if (status < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand INIT failed: " << status;
-            mContext = nullptr;
-            return mContext;
-        }
-        if (ret < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand INIT failed (internal): " << ret;
+        if (status < 0 || ret < 0) {
             mContext = nullptr;
             return mContext;
         }
@@ -168,24 +134,12 @@ std::shared_ptr<EffectContext> JamesDSPAIDL::createContext(const Parameter::Comm
         effect_config_t conf;
 
         if (!aidl2legacy_ParameterCommon_effect_config_t(common, conf)) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDL::createContext: aidl2legacy_ParameterCommon_effect_config_t failed";
             mContext = nullptr;
             return mContext;
         }
-
-        LOG(INFO) << __func__ << ": AIDL input config: " << common.input.toString();
-        LOG(INFO) << __func__ << ": AIDL output config: " << common.output.toString();
-        LOG(INFO) << __func__ << ": Legacy input config: " << buffer_config_to_string(conf.inputCfg);
-        LOG(INFO) << __func__ << ": Legacy output config: " << buffer_config_to_string(conf.outputCfg);
 
         status = mContext->handleCommand(EFFECT_CMD_SET_CONFIG, sizeof(conf), &conf, &ret_size, &ret);
-        if (status < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand SET CONFIG failed: " << status;
-            mContext = nullptr;
-            return mContext;
-        }
-        if (ret < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand SET CONFIG failed (internal): " << ret;
+        if (status < 0 || ret < 0) {
             mContext = nullptr;
             return mContext;
         }
@@ -221,12 +175,7 @@ RetCode JamesDSPAIDL::releaseContext() {
         int32_t ret = 0;
         uint32_t ret_size = sizeof(ret);
         int32_t status = mContext->handleCommand(EFFECT_CMD_RESET, 0, NULL, &ret_size, &ret);
-        if (status < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand RESET failed: " << status;
-            return RetCode::ERROR_ILLEGAL_PARAMETER;
-        }
-        if (ret < 0) {
-            LOG(ERROR) << __func__ << ": JamesDSPAIDLContext::handleCommand RESET failed (internal): " << ret;
+        if (status < 0 || ret < 0) {
             return RetCode::ERROR_ILLEGAL_PARAMETER;
         }
         mContext.reset();
@@ -239,13 +188,7 @@ IEffect::Status JamesDSPAIDL::effectProcessImpl(float* in_, float* out_, int sam
     size_t frames = static_cast<size_t>(samples) / 2;
     audio_buffer_t in{frames, {in_}}, out{frames, {out_}};
 
-#ifdef AIDL_DEBUG
-    LOG(DEBUG) << __func__ << ": in " << in_ << ", out " << out_ << ", samples " << samples;
-#endif
     int32_t ret = mContext->process(&in, &out);
-#ifdef AIDL_DEBUG
-    LOG(DEBUG) << __func__ << ": mContext->process: " << ret;
-#endif
 
     switch(ret) {
         case 0:

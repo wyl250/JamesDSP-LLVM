@@ -1,14 +1,4 @@
-#ifdef DEBUG
-#define TAG "EffectDSPMain"
-#include <android/log.h>
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,TAG,__VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR,TAG,__VA_ARGS__)
-#define LOGW(...) __android_log_print(ANDROID_LOG_WARN,TAG,__VA_ARGS__)
-#include "MemoryUsage.h"
-#endif
-
 #include "jdsp_impl.h"
-#include "jdsp/Effects/eel2/jit_debug.h"
 
 typedef struct
 {
@@ -39,9 +29,6 @@ void EffectDSPMainDestructor(EffectDSPMain *dspmain)
 		free(dspmain->tempImpulseIncoming);
 	if (dspmain->stringEq)
 		free(dspmain->stringEq);
-#ifdef DEBUG
-	LOGI("Buffer freed");
-#endif
 }
 
 static int32_t configure(EffectDSPMain *dspmain, void* pCmdData, effect_buffer_access_e* mAccessMode)
@@ -51,17 +38,11 @@ static int32_t configure(EffectDSPMain *dspmain, void* pCmdData, effect_buffer_a
     buffer_config_t out = cfg->outputCfg;
     /* Check that we aren't asked to do resampling. Note that audioflinger
      * always provides full setup info at initial configure time. */
-#ifdef DEBUG
-    	LOGI("Sample rate of In: %u and out: %u", in.samplingRate, out.samplingRate);
-#endif
     if ((in.mask & EFFECT_CONFIG_SMP_RATE) && (out.mask & EFFECT_CONFIG_SMP_RATE))
     {
         if (out.samplingRate != in.samplingRate)
         {
-#ifdef DEBUG
-	LOGW("In/out sample rate doesn't match");
-#endif
-    return -EINVAL;
+            return -EINVAL;
         }
         dspmain->mSamplingRate = (float)in.samplingRate;
     }
@@ -69,24 +50,12 @@ static int32_t configure(EffectDSPMain *dspmain, void* pCmdData, effect_buffer_a
     {
         if (in.channels != AUDIO_CHANNEL_OUT_STEREO)
         {
-#ifdef DEBUG
-	LOGE("Input is non stereo signal. It's channel count is %u", in.channels);
-#endif
             return -EINVAL;
         }
         if (out.channels != AUDIO_CHANNEL_OUT_STEREO)
         {
-#ifdef DEBUG
-	LOGE("Output is non stereo signal. It's channel count is %u", out.channels);
-#endif
             return -EINVAL;
         }
-    }
-    else
-    {
-#ifdef DEBUG
-	LOGE("In/out channel mask doesn't match");
-#endif
     }
     if (in.mask & EFFECT_CONFIG_FORMAT)
     {
@@ -114,9 +83,6 @@ static int32_t configure(EffectDSPMain *dspmain, void* pCmdData, effect_buffer_a
         else if (out.format == AUDIO_FORMAT_PCM_16_BIT)
         	dspmain->formatFloatModeInt32Mode = 0;
     }
-#ifdef DEBUG
-	LOGW("I/O FMT = { %u, %u }", in.format, out.format);
-#endif
     if (out.mask & EFFECT_CONFIG_ACC_MODE)
         *mAccessMode = (effect_buffer_access_e) out.accessMode;
     return 0;
@@ -124,9 +90,6 @@ static int32_t configure(EffectDSPMain *dspmain, void* pCmdData, effect_buffer_a
 
 int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t cmdSize, void* pCmdData, uint32_t* replySize, void* pReplyData)
 {
-#ifdef DEBUG
-//		LOGI("Memory used: %f Mb", (float)getCurrentRSS() / 1024.0 / 1024.0);
-#endif
 	if (cmdCode == EFFECT_CMD_SET_CONFIG)
 	{
 		effect_buffer_access_e mAccessMode;
@@ -260,9 +223,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 			{
 				int reverbMode = (int)((int16_t *)cep)[8];
 				Reverb_SetParam(&dspmain->jdsp, reverbMode);
-#ifdef DEBUG
-				LOGI("Reverb mode: %d", reverbMode);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -270,9 +230,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 			{
 				float agress = ((int16_t *)cep)[8] / 100.0f;
 				StereoEnhancementSetParam(&dspmain->jdsp, agress);
-#ifdef DEBUG
-				LOGE("Stereo widen ag: %1.7f", agress);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -284,18 +241,12 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 				if (nMode > 5)
 					nMode = 5;
 				CrossfeedChangeMode(&dspmain->jdsp, nMode);
-#ifdef DEBUG
-				LOGI("Crossfeed mode: %d", nMode);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 150)
 			{
 				float tubedrive = ((int16_t *)cep)[8] / 1000.0f;
-#ifdef DEBUG
-				LOGI("Tube drive: %1.7f", tubedrive);
-#endif
 				VacuumTubeSetGain(&dspmain->jdsp, tubedrive);
 				*replyData = 0;
 				return 0;
@@ -307,9 +258,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					CompressorDisable(&dspmain->jdsp);
 				else
 					CompressorEnable(&dspmain->jdsp, 1);
-#ifdef DEBUG
-				LOGE("Compressor enabled: %d", compressorEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -320,18 +268,12 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					BassBoostDisable(&dspmain->jdsp);
 				else
 					BassBoostEnable(&dspmain->jdsp);
-#ifdef DEBUG
-				LOGE("Bass boost enabled: %d", bassBoostEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 112)
 			{
 				float maxg = ((int16_t *)cep)[8];
-#ifdef DEBUG
-				LOGE("Bass boost max gain: %f", maxg);
-#endif
 				BassBoostSetParam(&dspmain->jdsp, maxg);
 				*replyData = 0;
 				return 0;
@@ -343,9 +285,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					MultimodalEqualizerDisable(&dspmain->jdsp);
 				else
 					MultimodalEqualizerEnable(&dspmain->jdsp, 1);
-#ifdef DEBUG
-				LOGE("FIR equalizer enabled: %d", equalizerEnabled);
-#endif
 				// Enable EQ
 				*replyData = 0;
 				return 0;
@@ -357,9 +296,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					ReverbDisable(&dspmain->jdsp);
 				else
 					ReverbEnable(&dspmain->jdsp);
-#ifdef DEBUG
-				LOGE("Reverb enabled: %d", reverbEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -370,18 +306,12 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					StereoEnhancementDisable(&dspmain->jdsp);
 				else
 					StereoEnhancementEnable(&dspmain->jdsp);
-#ifdef DEBUG
-				LOGE("Stereo widen enabled: %d", stereoWidenEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 1205)
 			{
 				int16_t convolverEnabled = ((int16_t *)cep)[8];
-#ifdef DEBUG
-				LOGE("Convolver enabled: %d", convolverEnabled);
-#endif
 				if (!convolverEnabled)
 					Convolver1DDisable(&dspmain->jdsp);
 				else
@@ -396,9 +326,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					VacuumTubeDisable(&dspmain->jdsp);
 				else
 					VacuumTubeEnable(&dspmain->jdsp);
-#ifdef DEBUG
-				LOGE("Analogue modelling enabled: %d", analogueModelEnable);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -409,9 +336,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					CrossfeedDisable(&dspmain->jdsp);
 				else
 					CrossfeedEnable(&dspmain->jdsp, 1);
-#ifdef DEBUG
-				LOGE("Crossfeed enabled: %d", bs2bEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -422,51 +346,34 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					ArbitraryResponseEqualizerDisable(&dspmain->jdsp);
 				else
 					ArbitraryResponseEqualizerEnable(&dspmain->jdsp, 1);
-#ifdef DEBUG
-				LOGE("Arbitrary response eq enabled: %d", arbitraryResponseEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 1212)
 			{
 				int16_t viperddcEnabled = ((int16_t *)cep)[8];
-				int errCode = 0;
 				if (!viperddcEnabled)
 					DDCDisable(&dspmain->jdsp);
 				else
-					errCode = DDCEnable(&dspmain->jdsp, 1);
-#ifdef DEBUG
-				LOGE("viperddcEnabled: %d, success?: %d", viperddcEnabled, errCode);
-#endif
+					DDCEnable(&dspmain->jdsp, 1);
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 1213)
 			{
 				int16_t EELEnabled = ((int16_t *)cep)[8];
-				JIT_TRACE("instance=%p enable=%d", (void *)&dspmain->jdsp, EELEnabled);
 				if (!EELEnabled)
 					LiveProgDisable(&dspmain->jdsp);
 				else
 					LiveProgEnable(&dspmain->jdsp);
-#ifdef DEBUG
-				LOGE("Liveprog enabled: %d", EELEnabled);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 10004)
 			{
 				// Load impulse
-#ifdef DEBUG
-				if (dspmain->samplesInc == dspmain->numTime2Send)
-					LOGI("Buffer slices complete, chs: %d, impLen: %d", dspmain->impChannels, dspmain->impulseLengthActual);
-				else
-					LOGI("Ops! Buffer slices got %d missing holes", dspmain->numTime2Send - dspmain->samplesInc);
-#endif
 				dspmain->samplesInc = 0;
-				int success = Convolver1DLoadImpulseResponse(&dspmain->jdsp, dspmain->tempImpulseIncoming, dspmain->impChannels, dspmain->impulseLengthActual, 1);
+				Convolver1DLoadImpulseResponse(&dspmain->jdsp, dspmain->tempImpulseIncoming, dspmain->impChannels, dspmain->impulseLengthActual, 1);
 				union
 				{
 					int32_t raw;
@@ -486,9 +393,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 				dspmain->engineImpulseResponseHash = ~crc;
 				free(dspmain->tempImpulseIncoming);
 				dspmain->tempImpulseIncoming = 0;
-#ifdef DEBUG
-				LOGI("FFT convolver errCode: %d", success);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -497,15 +401,9 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 				dspmain->stringIndex = 0;
 				if (dspmain->stringEq)
 				{
-#ifdef DEBUG
-					LOGI("%s", dspmain->stringEq);
-#endif
 					ArbitraryResponseEqualizerStringParser(&dspmain->jdsp, dspmain->stringEq);
 					free(dspmain->stringEq);
 					dspmain->stringEq = 0;
-#ifdef DEBUG
-					LOGI("Arbitrary response initialized");
-#endif
 				}
 				*replyData = 0;
 				return 0;
@@ -515,37 +413,23 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 				dspmain->stringIndex = 0;
 				if (dspmain->stringEq)
 				{
-#ifdef DEBUG
-					LOGI("%s", dspmain->stringEq);
-#endif
 					// Initialize DDC
 					DDCStringParser(&dspmain->jdsp, dspmain->stringEq);
 					free(dspmain->stringEq);
 					dspmain->stringEq = 0;
-#ifdef DEBUG
-					LOGI("DDC initialized");
-#endif
 				}
 				*replyData = 0;
 				return 0;
 			}
 			else if (cmd == 10010)
 			{
-				JIT_TRACE("instance=%p load chunks=%d data=%d", (void *)&dspmain->jdsp, (int)dspmain->stringIndex, dspmain->stringEq != NULL);
 				dspmain->stringIndex = 0;
 				if (dspmain->stringEq)
 				{
-#ifdef DEBUG
-					LOGI("%s", dspmain->stringEq);
-#endif
 					// Initialize EEL
-					int errorCode = LiveProgStringParser(&dspmain->jdsp, dspmain->stringEq);
-					JIT_TRACE("instance=%p load result=%d", (void *)&dspmain->jdsp, errorCode);
+					LiveProgStringParser(&dspmain->jdsp, dspmain->stringEq);
 					free(dspmain->stringEq);
 					dspmain->stringEq = 0;
-#ifdef DEBUG
-					LOGI("Live prog error message: %s", checkErrorCode(errorCode));
-#endif
 				}
 				*replyData = 0;
 				return 0;
@@ -557,37 +441,24 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 			if (cmd == 25000)
 			{
 				dspmain->hashSlot[0] = ((int32_t*)cep)[4];
-#ifdef DEBUG
-				LOGI("ArbEq hash: %d", dspmain->hashSlot[0]);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			if (cmd == 25001)
 			{
 				dspmain->hashSlot[0 + 1] = ((int32_t*)cep)[4];
-#ifdef DEBUG
-				LOGI("DDC hash: %d", dspmain->hashSlot[0 + 1]);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			if (cmd == 25002)
 			{
 				dspmain->hashSlot[0 + 2] = ((int32_t*)cep)[4];
-				JIT_TRACE("instance=%p app updated EEL hash", (void *)&dspmain->jdsp);
-#ifdef DEBUG
-				LOGI("LiveProg hash: %d", dspmain->hashSlot[0 + 2]);
-#endif
 				*replyData = 0;
 				return 0;
 			}
 			if (cmd == 25003)
 			{
 				dspmain->hashSlot[0 + 3] = ((int32_t*)cep)[4];
-#ifdef DEBUG
-				LOGI("Convolver app hash: %d, engine hash: %d", dspmain->hashSlot[0 + 3], dspmain->engineImpulseResponseHash);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -610,9 +481,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					postgain = -15.0;
 				JLimiterSetCoefficients(&dspmain->jdsp, limThreshold, limRelease);
 				JamesDSPSetPostGain(&dspmain->jdsp, postgain);
-#ifdef DEBUG
-				LOGE("limThreshold: %f, limRelease: %f, postgain: %f", limThreshold, limRelease, postgain);
-#endif
 				*replyData = 0;
 				return 0;
 			}
@@ -633,14 +501,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					param[i] = (double)ptrFreqAxis[i];
 					param[i + 7] = (double)ptrGainAxis[i];
 				}
-#ifdef DEBUG
-				LOGI("Compander timeconstant = %1.8f", timeconstant);
-				LOGI("Compander granularity = %d", granularity);
-				LOGI("Compander tfresolution = %d", tfresolution);
-				LOGI("Compander axis: ");
-				for (int i = 0; i < 7; i++)
-					LOGI("%1.7lf %1.7lf; ", param[i], param[i + 7]);
-#endif
 				CompressorSetParam(&dspmain->jdsp, timeconstant, granularity, tfresolution, 0);
 				CompressorSetGain(&dspmain->jdsp, param, param + 7, 1);
 				*replyData = 0;
@@ -662,23 +522,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 					param[i] = (double)ptrFreqAxis[i];
 					param[i + 15] = (double)ptrGainAxis[i];
 				}
-#ifdef DEBUG
-				if (filtertype == 0)
-					LOGI("filtertype: FIR Minimum phase");
-				else if (filtertype == 1)
-					LOGI("filtertype: IIR 4 order");
-				else if (filtertype == 2)
-					LOGI("filtertype: IIR 6 order");
-				else if (filtertype == 3)
-					LOGI("filtertype: IIR 8 order");
-				else if (filtertype == 4)
-					LOGI("filtertype: IIR 10 order");
-				else
-					LOGI("filtertype: IIR 12 order");
-				LOGI("Eq axis: ");
-				for (int i = 0; i < 15; i++)
-					LOGI("%1.7lf %1.7lf; ", param[i], param[i + 15]);
-#endif
 				MultimodalEqualizerAxisInterpolation(&dspmain->jdsp, interpolationMode, filtertype, param, param + 15);
 				*replyData = 0;
 				return 0;
@@ -692,9 +535,6 @@ int32_t EffectDSPMainCommand(EffectDSPMain *dspmain, uint32_t cmdCode, uint32_t 
 				int32_t times = ((int32_t *)cep)[4];
 				int32_t sizePerBuffer = ((int32_t *)cep)[5];
 				int stringLength = times * sizePerBuffer;
-#ifdef DEBUG
-				LOGI("Allocate %d string length", stringLength);
-#endif
 				dspmain->stringEq = (char*)calloc(stringLength, sizeof(char));
 				*replyData = 0;
 				return 0;
@@ -802,14 +642,8 @@ int32_t EffectDSPMainProcess(EffectDSPMain *dspmain, audio_buffer_t *in, audio_b
 __attribute__((constructor)) static void initialize(void)
 {
 	JamesDSPGlobalMemoryAllocation();
-#ifdef DEBUG
-	LOGI("Initialization: DLL loaded");
-#endif
 }
 __attribute__((destructor)) static void destruction(void)
 {
 	JamesDSPGlobalMemoryDeallocation();
-#ifdef DEBUG
-	LOGI("Initialization: DLL unloaded");
-#endif
 }
