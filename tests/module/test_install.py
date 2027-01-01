@@ -198,10 +198,11 @@ class InstallTest(unittest.TestCase):
         self.activate()
         self.run_hook()
         self.assertEqual(self.app.read_text(), "manager")
+        self.assertEqual((self.live / "logs/manager.log").read_text().strip(), "Success")
         self.run_hook()
         changes = self.pm_changes()
         self.assertEqual(len(changes), 1, changes)
-        self.assertRegex(changes[0], r"^install .*--user 0 ")
+        self.assertEqual(changes[0], "install --user 0 -S 7")
 
     def test_manager_retry_after_package_error(self):
         put(self.root / "vendor/etc/audio_effects.xml", XML)
@@ -211,9 +212,11 @@ class InstallTest(unittest.TestCase):
         reject.touch()
         self.run_hook(expected=1)
         self.assertFalse(self.app.exists())
+        self.assertFalse((self.live / ".manager-installed").exists())
         reject.unlink()
         self.run_hook()
         self.assertEqual(self.app.read_text(), "manager")
+        self.assertTrue((self.live / ".manager-installed").exists())
         self.assertEqual([cmd.split()[0] for cmd in self.pm_changes()], ["install", "install"])
 
     def test_manager_signature_conflict(self):

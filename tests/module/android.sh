@@ -51,7 +51,12 @@ case "${0##*/}" in
                     echo "package:james.dsp"
                 fi ;;
             install)
-                [ "$*" = "install --user 0 -S $5 -" ] || exit 1
+                # Reproduce the two independent failures seen on Android 17.
+                if [ -f /proc/self/fd/1 ] || [ -f /proc/self/fd/2 ]; then
+                    echo "cmd: Failure calling service package: Failed transaction (2147483646)" >&2
+                    exit 2
+                fi
+                [ "$*" = "install --user 0 -S $5" ] || { echo "Unknown option: $*" >&2; exit 1; }
                 apk=$JDSP_ROOT/tmp/stream.apk
                 cat > "$apk" || exit 1
                 [ -s "$apk" ] && [ "$(wc -c < "$apk")" -eq "$5" ] || exit 1
