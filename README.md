@@ -13,12 +13,12 @@ Up to **4× more CPU-efficient** than the original JamesDSP in LiveProg playback
 > [!NOTE]
 > The prebuilt module is currently recommended only for ARM64 devices running Android 15 or later. For other devices, please build from source.
 
-1. Download the latest module ZIP from [Releases](https://github.com/wyl250/JamesDSP-LLVM/releases).
-2. Install it over your existing JamesDSP AIDL module through KernelSU Manager.
-3. Reboot your device.
+1. Download the arm64 module ZIP from [Releases](https://github.com/wyl250/JamesDSP-LLVM/releases).
+2. Install it through KernelSU Manager with a system mounting provider such as meta-overlayfs.
+3. Reboot. The module keeps an existing JamesDSP app or installs the bundled [signed manager](MANAGER.md) for the primary user if needed.
 4. Open JamesDSP Manager and enable LiveProg.
 
-The update preserves the existing application and audio configuration.
+The same ZIP supports fresh installs and upgrades on compatible 64-bit AIDL V2 and legacy HIDL audio services. HIDL has passed build and installer tests but still needs hardware testing.
 
 ## Known limitations
 

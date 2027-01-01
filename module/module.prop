@@ -1,7 +1,7 @@
 id=ainur_jamesdsp
 name=JamesDSP Manager
-version=v1.0.0-rc1
-versionCode=109
+version=v1.0.0
+versionCode=110
 banner=JDSP_banner.png
 author=james34602, zackptg5, ahrion, AIDL lib by anonymix007, script upgrades and fixes by ShadoV90
 description=JamesDSP LLVM 23.1.8 with EEL JIT for arm64 AIDL V2 and legacy HIDL audio effects
