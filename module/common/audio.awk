@@ -20,8 +20,16 @@ function xml(s,    tag) {
             continue
         }
         s = substr(s, RSTART+RLENGTH)
-        if (tag ~ /^<library[[:space:]]/ && tag ~ /name[[:space:]]*=[[:space:]]*["']jdsp["']/) continue
-        if (tag ~ /^<effect[[:space:]]/ && (index(tag, uuid) || tag ~ /name[[:space:]]*=[[:space:]]*["']jamesdsp["']/)) continue
+        if ((tag ~ /^<library[[:space:]]/ && tag ~ /name[[:space:]]*=[[:space:]]*["']jdsp["']/) ||
+            (tag ~ /^<effect[[:space:]]/ && (index(tag, uuid) || tag ~ /name[[:space:]]*=[[:space:]]*["']jamesdsp["']/))) {
+            if (tag !~ /\/>$/ && !sub(/^[[:space:]]*<\/(effect|library)>/, "", s)) exit 2
+            continue
+        }
+        if (tag ~ /^<(libraries|effects)[[:space:]]*\/>$/) {
+            if (tag ~ /^<libraries/) { print "<libraries>" library "</libraries>"; libs++ }
+            else { print "<effects>" effect "</effects>"; fx++ }
+            continue
+        }
         printf "%s", tag
         if (tag ~ /^<libraries([[:space:]]|>)/ && !libs++) printf "\n        %s", library
         if (tag ~ /^<effects([[:space:]]|>)/ && !fx++) printf "\n        %s", effect

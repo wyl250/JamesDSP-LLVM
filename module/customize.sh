@@ -24,7 +24,7 @@ case "$pid" in
     ""|*[!0-9]*) pid= ;;
 esac
 exe=$root/proc/$pid/exe
-if [ ! -r "$exe" ]; then
+if [ -z "$pid" ] || [ ! -r "$exe" ]; then
     for bin in "$root"/vendor/bin/hw/android.hardware.audio.service*; do
         [ -f "$bin" ] && exe=$bin && break
     done
@@ -45,26 +45,31 @@ mv "$payload/arm64/$backend/libjamesdsp.so" "$lib/soundfx/" &&
     mv "$payload/arm64/libLLVM-23.so" "$lib/" &&
     mv "$payload/JamesDSPManager.apk" "$MODPATH/" || abort "Missing payload"
 if [ "$backend" = aidl ]; then touch "$MODPATH/.AIDL"; fi
+if [ -n "$pid" ] && [ -r "$root/proc/$pid/status" ]; then
+    awk '/^Uid:/{u=$3} /^Gid:/{g=$3} END{if (u>0 && g>0) print u ":" g}' \
+        "$root/proc/$pid/status" > "$MODPATH/.audio-owner"
+fi
 
 # Existing module configs win over the mounted view on upgrades.
 registered=0
 for part in vendor odm system; do
     dest=$MODPATH/system
     [ "$part" = system ] || dest=$dest/$part
-    src=$root/$part
-    [ -d "$live/$part/etc" ] && src=$live/$part
-    [ -d "$live/system/$part/etc" ] && src=$live/system/$part
-    [ -d "$src/etc" ] || continue
-    for file in $(find "$src/etc" -type f \( -name "*audio_effects*.xml" -o -name "*audio_effects*.conf" \)); do
-        format=${file##*.}
-        [ "$format" = conf ] && [ "$backend" = aidl ] && continue
-        target=$dest/${file#"$src/"}
-        mkdir -p "${target%/*}" || abort "Cannot stage $file"
-        if awk -v backend="$backend" -v format="$format" -f "$MODPATH/common/audio.awk" "$file" > "$target"; then
-            registered=$((registered + 1))
-        else
-            rm -f "$target"
-        fi
+    for src in "$live/$part" "$live/system/$part" "$root/$part"; do
+        [ -d "$src/etc" ] || continue
+        find "$src/etc" -type f \( -name "*audio_effects*.xml" -o -name "*audio_effects*.conf" \) > "$MODPATH/common/configs"
+        while IFS= read -r file; do
+            format=${file##*.}
+            [ "$format" = conf ] && [ "$backend" = aidl ] && continue
+            target=$dest/${file#"$src/"}
+            [ -e "$target" ] && continue
+            mkdir -p "${target%/*}" || abort "Cannot stage $file"
+            if awk -v backend="$backend" -v format="$format" -f "$MODPATH/common/audio.awk" "$file" > "$target"; then
+                registered=$((registered + 1))
+            else
+                rm -f "$target"
+            fi
+        done < "$MODPATH/common/configs"
     done
 done
 [ "$registered" -gt 0 ] || abort "No compatible audio_effects configuration"

@@ -36,6 +36,7 @@ def run_script(root, *args, **env):
         raise RuntimeError("Use a regular user, never root")
     if ctypes.CDLL(None).syscall(444, 0, 0, 1) < 3:
         raise RuntimeError("Tests need Linux with Landlock ABI 3+ (Linux 6.2+)")
+    busybox = os.getenv("TEST_BUSYBOX")
     bindir = root / "bin"
     if not bindir.exists():
         bindir.mkdir()
@@ -49,9 +50,12 @@ def run_script(root, *args, **env):
         utilities = ("awk basename cat chmod cmp cp cut dirname echo find grep head ls "
                      "mkdir mv od readlink rm rmdir sed sh sort stat tail touch tr unzip wc")
         for name in utilities.split():
-            (bindir / name).symlink_to(shutil.which(name, path="/usr/bin:/bin"))
+            (bindir / name).symlink_to(busybox or shutil.which(name, path="/usr/bin:/bin"))
+    # BusyBox ash may prefer its built-in chown to the mock in PATH.
+    if busybox and args[0] != "-c":
+        args = ("-c", 'chown() { "$JDSP_ROOT/bin/chown" "$@"; }; . "$0"', *args)
     return subprocess.run(
-        ["/bin/sh", *args], cwd=root, stdin=subprocess.DEVNULL,
+        [str(bindir / "sh"), *args], cwd=root, stdin=subprocess.DEVNULL,
         env=dict(PATH=bindir, LC_ALL="C", HOME=root,
                  JDSP_ROOT=root, TMPDIR=root / "tmp", API="35", **env),
         preexec_fn=lambda: restrict_writes(root), timeout=15,

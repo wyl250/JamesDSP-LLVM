@@ -270,6 +270,33 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((cache / "entry").read_text(), "saved")
         self.assertEqual(self.pm_changes(), [])
 
+    def test_existing_and_new_skus(self):
+        old = "vendor/etc/audio/sku_old/audio_effects.xml"
+        new = "vendor/etc/audio/sku_new/audio_effects.xml"
+        put(self.live / old, XML)
+        put(self.root / old, XML.replace("libstock.so", "libfallback.so"))
+        put(self.root / new, XML)
+        self.install()
+        for name in (old, new):
+            self.check_xml(self.stage / "system" / name, "aidl")
+
+    def test_empty_xml_sections(self):
+        path = "vendor/etc/audio_effects.xml"
+        put(self.root / path, "<audio_effects_conf><libraries/><effects /></audio_effects_conf>")
+        self.install()
+        config = ET.parse(self.stage / "system" / path)
+        self.assertEqual(config.find("libraries/library").get("path"), "libjamesdsp.so")
+        self.assertEqual(config.find("effects/effect").get("type"), TYPE)
+
+    def test_cache_uses_running_audio_uid(self):
+        put(self.root / "vendor/etc/audio_effects.xml", XML)
+        put(self.root / "proc/123/exe", "\x7fELF\x02")
+        put(self.root / "proc/123/status", "Uid:\t1042 1042 1042 1042\nGid:\t1005 1005 1005 1005\n")
+        self.install()
+        self.activate()
+        self.run_hook("post-fs-data.sh")
+        self.assertIn("1042:1005", (self.root / "chown.log").read_text())
+
     def test_hidl_xml_reinstall(self):
         for name in AIDL_LIBS:
             (self.root / "vendor/lib64" / name).unlink()

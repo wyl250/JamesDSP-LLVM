@@ -23,13 +23,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Test KernelSU install and upgrade in a temporary filesystem
-        run: python3 -B tests/module/test_install.py
+        run: |
+          python3 -B tests/module/test_install.py
+          sudo apt-get -o Acquire::Retries=4 update -qq
+          sudo apt-get install -y --no-install-recommends busybox-static
+          TEST_BUSYBOX=$(command -v busybox) python3 -B tests/module/test_install.py
       - name: Get the reference interpreter
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: anonymix007/JamesDSPManager
           ref: df9c7e83eb09b4c7b307db5fa106693c83aee396
@@ -50,7 +54,7 @@ jobs:
       LLVM_DIR: ${{ github.workspace }}/out/llvm
       LLVM_BUILD_ROOT: ${{ github.workspace }}/out/llvm-build
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Install LLVM 23
@@ -69,7 +73,7 @@ jobs:
         run: python3 tools/fetch_apk.py dist/JamesDSPManager.apk
       - name: Restore target LLVM runtime and headers
         id: llvm
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             out/llvm/libLLVM-23.so
@@ -93,7 +97,7 @@ jobs:
           python3 -B tests/module/check_zip.py dist/*.zip
           (cd dist && sha256sum *.zip > SHA256SUMS)
       - name: Upload the unsigned KernelSU candidate
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: JamesDSP-LLVM-arm64
           path: |
