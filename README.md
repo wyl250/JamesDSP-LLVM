@@ -1,39 +1,31 @@
 # JamesDSP LLVM
 
-An experimental JamesDSP audio processing engine with a native LLVM JIT compiler for EEL2 and LiveProg.
-
-This project replaces the original EEL bytecode execution backend with LLVM-generated native machine code while retaining the original EEL parser, optimizer, runtime environment and DSP functionality.
+Run LiveProg scripts in JamesDSP with lower CPU usage using LLVM JIT compilation.
 
 ## Features
 
-Up to **4× more CPU-efficient** than the original JamesDSP in LiveProg playback tests, using approximately one quarter of the CPU time.
+In LiveProg playback tests, JamesDSP LLVM used as little as **one quarter of the CPU time** of the original JamesDSP.
 
 ## Installation
 
 > [!NOTE]
-> The prebuilt module is currently recommended only for ARM64 devices running Android 15 or later. For other devices, please build from source.
+> Recommended for ARM64 devices running Android 15 or later with a 64-bit AIDL V2 or HIDL audio service. For other devices, [build from source](BUILD.md).
 
 1. Download the arm64 module ZIP from [Releases](https://github.com/wyl250/JamesDSP-LLVM/releases).
-2. Install it through KernelSU Manager with a system mounting provider such as meta-overlayfs.
-3. Reboot. The module keeps an existing JamesDSP app or installs the bundled [signed manager](MANAGER.md) for the primary user if needed.
-4. Open JamesDSP Manager and enable LiveProg.
+2. Install it in KernelSU Manager with a mounting provider such as meta-overlayfs enabled.
+3. Reboot, open JamesDSP and enable LiveProg.
 
-The same ZIP supports fresh installs and upgrades on compatible 64-bit AIDL V2 and legacy HIDL audio services. HIDL has passed build and installer tests but still needs hardware testing.
+The ZIP includes the [JamesDSP app](MANAGER.md). Upgrading keeps your existing app and presets.
 
 ## Known limitations
 
-- Initial compilation of complex scripts may take several seconds.
-- Changing script parameters through the existing JamesDSP application may trigger recompilation.
+- Loading a complex script for the first time can take several seconds. Changing its parameters may trigger recompilation.
 - Persistent caching requires a writable private cache directory for the audio HAL.
-- Aggressive floating-point optimizations may introduce minor numerical differences.
-- The original bytecode interpreter is not included as a fallback.
-- Device compatibility testing is currently limited.
+- Fast floating-point optimizations may introduce minor numerical differences.
 
 ## Building
 
-The build environment requires an AOSP source tree, Android NDK, Clang/LLVM 23, CMake and Ninja.
-
-Build instructions are available in [BUILD.md](BUILD.md).
+See [BUILD.md](BUILD.md) for local builds and GitHub Actions.
 
 ## Credits
 
